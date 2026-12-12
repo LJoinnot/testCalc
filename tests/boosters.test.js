@@ -165,10 +165,15 @@ t("pitié : après 7 boosters sans épique, le 8e en contient une", () => {
 t("éclats : échange refusé sans assez d'éclats, accepté sinon ; série complète → légendaire", () => {
   const code = C.normaliserCode(cam);
   const serie = C.CARTES.filter((c) => c.serie === "calc-conditions" && c.rarete !== "legendaire");
-  const manquante = serie[serie.length - 1];
-  assert.strictEqual(gas.post({ action: "carte.echanger", code: cam, carteId: manquante.id }).ok, false);
-  // Donne à Camille toutes les cartes de la série sauf une, avec 12 doubles (= 12 éclats)
-  const contenu = serie.slice(0, -1).map((c) => ({ id: c.id })).concat(Array.from({ length: 12 }, () => ({ id: "calc-somme" })));
+  // Les boosters précédents sont tirés au hasard : on choisit une carte que Camille n'a VRAIMENT pas encore,
+  // et on lui donne toutes les autres de la série (déterministe quel que soit le tirage).
+  const dejaLa = gas.post({ action: "boosters.etat", code: cam }).collection;
+  const manquante = serie.find((c) => !dejaLa[c.id]);
+  assert.ok(manquante, "au moins une carte de la série manque encore");
+  const eclatsAvant = gas.post({ action: "boosters.etat", code: cam }).eclats;
+  if (eclatsAvant < 10) assert.strictEqual(gas.post({ action: "carte.echanger", code: cam, carteId: manquante.id }).ok, false, "refus sans assez d'éclats");
+  // Donne à Camille toutes les autres cartes de la série, avec 12 doubles (= au moins 12 éclats)
+  const contenu = serie.filter((c) => c.id !== manquante.id).map((c) => ({ id: c.id })).concat(Array.from({ length: 12 }, () => ({ id: "calc-somme" })));
   C.ajouterLigne(C.ONGLETS.BOOSTERS, [new Date(), cam, "Dupont", "Camille", "3TID", "BTEST", "test-eclats", "cadeau", JSON.stringify(contenu), "OUVERT", new Date(), new Date(), ""]);
   const avant = gas.post({ action: "boosters.etat", code: cam });
   assert.ok(avant.eclats >= 10);
